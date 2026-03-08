@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  # MySQL 数据库
+  mysql:
+    image: mysql:8.0
+    container_name: etc-daily-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_DATABASE: etc_daily
+      MYSQL_USER: etc
+      MYSQL_PASSWORD: etc123456
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./etc-daily-server/sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - etc-daily-network
+
+  # Redis 缓存
+  redis:
+    image: redis:7-alpine
+    container_name: etc-daily-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - etc-daily-network
+
+  # 后端服务
+  server:
+    build:
+      context: ./etc-daily-server
+      dockerfile: Dockerfile
+    container_name: etc-daily-server
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/etc_daily?useUnicode=true&characterEncoding=utf-8&useSSL=false&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: etc
+      SPRING_DATASOURCE_PASSWORD: etc123456
+      SPRING_REDIS_HOST: redis
+      SPRING_REDIS_PORT: 6379
+    depends_on:
+      - mysql
+      - redis
+    networks:
+      - etc-daily-network
+
+  # Web管理端
+  admin:
+    build:
+      context: ./etc-daily-admin
+      dockerfile: Dockerfile
+    container_name: etc-daily-admin
+    ports:
+      - "8080:80"
+    depends_on:
+      - server
+    networks:
+      - etc-daily-network
+
+volumes:
+  mysql_data:
+  redis_data:
+
+networks:
+  etc-daily-network:
+    driver: bridge
